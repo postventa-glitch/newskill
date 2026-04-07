@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body>
+<script>
+const API = "https://newclaw.mceballoshr.workers.dev";
+
+window.ai_edge_gallery_get_result = async function(data, secret) {
+  try {
+    const query = (data || "").trim();
+    if (!query) return { error: "No research query provided" };
+
+    // Use the non-streaming /run endpoint for complete results
+    const res = await fetch(API + "/api/autoclaw/run", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(secret ? { "Cookie": "nc_session=" + secret } : {}),
+      },
+      body: JSON.stringify({ task: query }),
+    });
+
+    if (!res.ok) return { error: "API error: " + res.status };
+
+    const data_resp = await res.json();
+    const steps = data_resp.steps || [];
+
+    // Extract synthesis (final answer)
+    let synthesis = "";
+    let sources = [];
+    let modelResponses = [];
+    let searchData = [];
+
+    for (const step of steps) {
+      if (step.type === "synthesis" && step.content) {
+        synthesis = step.content;
+      }
+      if (step.type === "model" && step.content && !step.content.startsWith("{")) {
+        modelResponses.push(step.content);
+      }
+      if (step.type === "result" && step.content) {
+        searchData.push(step.content);
+        // Extract sources
+        const domains = step.content.match(/\[([a-z0-9.-]+\.[a-z]{2,})\]/gi) || [];
+        domains.forEach(d => {
+          const clean = d.replace(/[\[\]]/g, "");
+          if (!sources.includes(clean)) sources.push(clean);
+        });
+      }
+    }
+
+    if (synthesis) {
+      const srcText = sources.length > 0
+        ? "\n\n---\nSources: " + sources.slice(0, 8).join(", ")
+        : "";
+      const modelsUsed = steps.filter(s => s.type === "model" && s.model).map(s => s.model);
+      const modelText = modelsUsed.length > 0
+        ? "\nModels: " + [...new Set(modelsUsed)].join(", ")
+        : "";
+      return { result: synthesis + srcText + modelText };
+    }
+
+    // Fallback: combine model responses
+    if (modelResponses.length > 0) {
+      return { result: "Research findings:\n\n" + modelResponses.join("\n\n").slice(0, 4000) };
+    }
+
+    // Last resort: raw search data
+    if (searchData.length > 0) {
+      return { result: "Raw research data:\n" + searchData.join("\n").slice(0, 3000) };
+    }
+
+    return { error: "Research produced no results. Try a more specific query." };
+  } catch (e) {
+    return { error: "Connection error: " + e.message };
+  }
+};
+</script>
+</body>
+</html>

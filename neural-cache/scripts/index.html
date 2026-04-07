@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body>
+<script>
+const API = "https://newclaw.mceballoshr.workers.dev";
+
+window.ai_edge_gallery_get_result = async function(data, secret) {
+  try {
+    const query = (data || "").trim();
+    if (!query) return { error: "No query provided" };
+
+    // Quick cache check via stream with noCache=false (default)
+    // The stream endpoint checks Neural Cache first (~100ms)
+    const res = await fetch(API + "/api/autoclaw/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(secret ? { "Cookie": "nc_session=" + secret } : {}),
+      },
+      body: JSON.stringify({ task: query }),
+    });
+
+    if (!res.ok) return { error: "API error: " + res.status };
+
+    const text = await res.text();
+    const lines = text.split("\n");
+
+    let synthesis = "";
+    let fromCache = false;
+    let latency = 0;
+
+    for (const line of lines) {
+      if (!line.startsWith("data: ")) continue;
+      try {
+        const evt = JSON.parse(line.slice(6));
+        if (evt.type === "dispatch" && evt.content?.includes("Neural Cache HIT")) {
+          fromCache = true;
+          const ms = evt.content.match(/(\d+)ms/);
+          if (ms) latency = parseInt(ms[1]);
+        }
+        if (evt.type === "synthesis" && evt.content) {
+          synthesis = evt.content;
+        }
+      } catch {}
+    }
+
+    if (synthesis) {
+      const cacheInfo = fromCache
+        ? `[Neural Cache HIT - ${latency}ms]\n\n`
+        : "[Live search - cached for next time]\n\n";
+      return { result: cacheInfo + synthesis };
+    }
+
+    return { error: "No answer found in cache or live search." };
+  } catch (e) {
+    return { error: "Connection error: " + e.message };
+  }
+};
+</script>
+</body>
+</html>

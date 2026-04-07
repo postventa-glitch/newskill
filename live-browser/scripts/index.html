@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body>
+<script>
+const API = "https://newclaw.mceballoshr.workers.dev";
+
+window.ai_edge_gallery_get_result = async function(data, secret) {
+  try {
+    const input = (data || "").trim();
+    if (!input) return { error: "No URL or site name provided" };
+
+    // Normalize input to URL
+    let url = input;
+    if (!url.startsWith("http")) {
+      // Check if it looks like a domain
+      if (/^[\w-]+\.\w{2,}/.test(url)) {
+        url = "https://" + url;
+      } else {
+        // Treat as search query — open DuckDuckGo
+        url = "https://duckduckgo.com/?q=" + encodeURIComponent(url);
+      }
+    }
+
+    // Return webview that opens NwClawter with the target URL
+    return {
+      webview: {
+        url: API + "/tabs?url=" + encodeURIComponent(url),
+        aspectRatio: 0.65,
+      }
+    };
+  } catch (e) {
+    return { error: "Error: " + e.message };
+  }
+};
+</script>
+</body>
+</html>

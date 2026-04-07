@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"></head>
+<body>
+<script>
+const API = "https://newclaw.mceballoshr.workers.dev";
+
+window.ai_edge_gallery_get_result = async function(data, secret) {
+  try {
+    const prompt = (data || "").trim();
+    if (!prompt) return { error: "No code request provided" };
+
+    const res = await fetch(API + "/api/autoclaw/hydra-code", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(secret ? { "Cookie": "nc_session=" + secret } : {}),
+      },
+      body: JSON.stringify({ prompt: prompt }),
+    });
+
+    if (!res.ok) return { error: "API error: " + res.status };
+
+    const result = await res.json();
+
+    if (result.ok && result.output) {
+      const output = result.output;
+      const duration = result.durationMs ? ` (${(result.durationMs / 1000).toFixed(1)}s)` : "";
+
+      // Format: explanation + code files
+      let response = "";
+
+      if (typeof output === "string") {
+        response = output;
+      } else if (output.explanation) {
+        response = output.explanation;
+        if (output.files && output.files.length > 0) {
+          response += "\n\n";
+          for (const file of output.files) {
+            const ext = file.path?.split(".").pop() || "txt";
+            response += `**${file.path}** (${file.action})\n\`\`\`${ext}\n${file.content || ""}\n\`\`\`\n\n`;
+          }
+        }
+      }
+
+      return { result: response + "\n\n_Code Swarm" + duration + "_" };
+    }
+
+    return { error: result.error || "Code generation failed" };
+  } catch (e) {
+    return { error: "Connection error: " + e.message };
+  }
+};
+</script>
+</body>
+</html>
